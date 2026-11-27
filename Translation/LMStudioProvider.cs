@@ -58,28 +58,26 @@ namespace CUTranslator.Translation
             var request = new JObject
             {
                 ["model"] = _model,
-                ["messages"] = new JArray
+
+                ["instructions"] =
+                    "You are a professional video game localization translator. " +
+                    "Translate the input into natural Simplified Chinese. " +
+                    "Preserve ALL original line breaks and line order. " +
+                    "Preserve placeholders, variables, formatting tags, " +
+                    "markup, special characters and punctuation. " +
+                    "Do not merge separate lines. " +
+                    "Do not explain, analyze, summarize or add information. " +
+                    "Return only the translated text.",
+
+                ["input"] = text,
+
+                ["reasoning"] = new JObject
                 {
-                    new JObject
-                    {
-                        ["role"] = "system",
-                        ["content"] =
-                            "You are a professional video game localization translator. " +
-                            "Translate the user's text into natural Simplified Chinese. " +
-                            "Preserve the original meaning, placeholders, variables, " +
-                            "formatting tags, line breaks and special characters. " +
-                            "Do not explain, analyze, or add any information. " +
-                            "Output only the translated text."
-                    },
-                    new JObject
-                    {
-                        ["role"] = "user",
-                        ["content"] = text
-                    }
+                    ["effort"] = "none"
                 },
+
                 ["temperature"] = 0.2,
-                ["max_tokens"] = 256,
-                ["stream"] = false
+                ["store"] = false
             };
 
             var json = request.ToString();
@@ -89,7 +87,7 @@ namespace CUTranslator.Translation
                 Encoding.UTF8,
                 "application/json"))
             using (var response = await _httpClient.PostAsync(
-                _baseUrl + "/chat/completions",
+                _baseUrl + "/responses",
                 content,
                 cancellationToken))
             {
@@ -106,8 +104,50 @@ namespace CUTranslator.Translation
 
                 var result = JObject.Parse(responseBody);
 
-                var translation = result["choices"]?[0]
-                    ?["message"]?["content"]?.Value<string>();
+                var status = result["status"]?.Value<string>();
+
+                if (status != "completed")
+                {
+                    throw new Exception(
+                        $"LM Studio response was not completed. " +
+                        $"Status: {status ?? "unknown"}"
+                    );
+                }
+
+                var output = result["output"] as JArray;
+
+                if (output == null)
+                {
+                    throw new Exception(
+                        "LM Studio response has no output array."
+                    );
+                }
+
+                var builder = new StringBuilder();
+
+                foreach (var item in output)
+                {
+                    if (item["type"]?.Value<string>() != "message")
+                        continue;
+
+                    var contents = item["content"] as JArray;
+
+                    if (contents == null)
+                        continue;
+
+                    foreach (var part in contents)
+                    {
+                        if (part["type"]?.Value<string>() != "output_text")
+                            continue;
+
+                        var value = part["text"]?.Value<string>();
+
+                        if (!string.IsNullOrEmpty(value))
+                            builder.Append(value);
+                    }
+                }
+
+                var translation = builder.ToString().Trim();
 
                 if (string.IsNullOrWhiteSpace(translation))
                 {
@@ -116,7 +156,7 @@ namespace CUTranslator.Translation
                     );
                 }
 
-                return translation.Trim();
+                return translation;
             }
         }
     }
