@@ -40,6 +40,11 @@ public class Plugin : BaseUnityPlugin
 
         // 异步测试翻译，不阻塞 Unity 主线程
         _ = TestTranslationAsync();
+        
+        var assembly = typeof(Newtonsoft.Json.Linq.JToken).Assembly;
+
+        Logger.LogInfo($"Newtonsoft: {assembly.FullName}");
+        Logger.LogInfo($"Location: {assembly.Location}");
     }
 
     private async Task TestTranslationAsync()
@@ -60,7 +65,10 @@ public class Plugin : BaseUnityPlugin
 
             Logger.LogInfo("LM Studio connection successful.");
 
-            string original = "You are injured!";
+            string original = "You are injured!" +
+                              "Press {0} to continue." +
+                              "<color=#FF0000>Critical damage!</color>" +
+                              "Health: {current}/{max}";
 
             Logger.LogInfo("Translation test started.");
 
