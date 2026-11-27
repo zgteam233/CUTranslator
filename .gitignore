@@ -1,12 +1,5 @@
-/logs/
-/obj/
-/bin/
-/Releases/
-*.DotSettings.user
-*.DotSettings
-Directory.Build.props
-.run/
-.idea/
 .vs/
 *.suo
+.vscode/
+.idea/
 *.user
