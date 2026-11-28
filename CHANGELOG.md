@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Replaced the startup sample translation with a real connection/model check.
 - Updated project documentation to describe the BepInEx runtime plugin and its supported scope.
+- Unified build, launch, and release deployment under `BepInEx/plugins/CUTranslator`.
 
 ### Fixed
 

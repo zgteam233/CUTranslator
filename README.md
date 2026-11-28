@@ -16,7 +16,7 @@ This version is a runtime UI translator, not a batch mod-file editor. The reposi
 1. Install BepInEx 5 for Casualties Unknown and load a model in LM Studio.
 2. In LM Studio, start the local server and enable its OpenAI-compatible API. The default address is `http://127.0.0.1:1234/v1`.
 3. Configure the game path by copying `Directory.Build.props.example` to `Directory.Build.props` and updating `GameDir`.
-4. Build with `dotnet build`. Copy `CUTranslator.dll` and its required runtime dependencies from the build output into `Casualties Unknown/BepInEx/plugins/CUTranslator/` if the build did not deploy them automatically.
+4. Build with `dotnet build`. The build and launch script deploy the plugin to the single canonical directory `Casualties Unknown/BepInEx/plugins/CUTranslator/`; avoid installing another copy under the mod display name.
 5. Launch the game. At startup, the plugin checks LM Studio and picks its first loaded model if no model is configured.
 
 The generated configuration is `BepInEx/config/com.github.zgteam233.cutranslator.cfg`. Set `LM Studio / BaseUrl` and, optionally, `LM Studio / Model` there. The model value must match an ID returned by LM Studio's `/v1/models` endpoint. Restart the game after changing these settings.

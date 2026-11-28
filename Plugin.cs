@@ -87,9 +87,9 @@ public class Plugin : BaseUnityPlugin
             LifetimeToken = _lifetimeCts.Token;
 
             // 5. Install the runtime text hook.
-            _harmony.PatchAll();
+            _harmony.CreateClassProcessor(typeof(RuntimeTextPatch)).Patch();
 
-            Logger.LogInfo("Harmony patches applied.");
+            Logger.LogInfo("Runtime text patch applied.");
             Logger.LogInfo("CU Translator loaded. Checking LM Studio...");
             _ = InitializeTranslationAsync(_lifetimeCts.Token);
 

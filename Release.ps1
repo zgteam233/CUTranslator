@@ -215,7 +215,7 @@ if ([string]::IsNullOrWhiteSpace($ReleaseNotes)) {
 }
 
 if ($GamePath -and (Test-Path $GamePath)) {
-    $deployedDir = Join-Path $GamePath "BepInEx/plugins/$ModName"
+    $deployedDir = Join-Path $GamePath "BepInEx/plugins/CUTranslator"
     if (Test-Path $deployedDir) {
         $extraFiles = Get-ChildItem $deployedDir -File | Where-Object { $_.Extension -ne ".dll" }
         foreach ($f in $extraFiles) {
