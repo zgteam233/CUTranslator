@@ -68,16 +68,6 @@
         </RequiredFilesToCopy>
     </PropertyGroup>
     
-    <Target Name="CopyRuntimeInformation" AfterTargets="Build">
-        <PropertyGroup>
-            <RuntimeInformationDll>$(PkgSystem_Runtime_InteropServices_RuntimeInformation)\lib\net45\System.Runtime.InteropServices.RuntimeInformation.dll</RuntimeInformationDll>
-        </PropertyGroup>
-
-        <Error Condition="!Exists('$(RuntimeInformationDll)')" Text="RuntimeInformation DLL not found: $(RuntimeInformationDll)" />
-
-        <Copy SourceFiles="$(RuntimeInformationDll)" DestinationFolder="$(BepInExDir)/plugins/$(PluginDirName)" SkipUnchangedFiles="true" />
-    </Target>
-    
     <Target Name="CopyOutputDllsToPluginsFolder" AfterTargets="AfterBuild" Condition="'$(RequiredFilesToCopy)'!=''">
         <MakeDir Directories="$(BepInExDir)/plugins/$(PluginDirName)" />
         <CombinePath BasePath="$(OutDir)" Paths="$(RequiredFilesToCopy)">
