@@ -9,6 +9,9 @@ using HarmonyLib;
 using CUTranslator.Translation;
 using System.Reflection;
 using System.Linq;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace CUTranslator;
 
@@ -26,6 +29,9 @@ public class Plugin : BaseUnityPlugin
     private LMStudioProvider _provider;
     private TranslationDatabase _database;
     private ConfigEntry<string> _modelConfig;
+    private ConfigEntry<string> _systemPromptConfig;
+    private ConfigEntry<float> _temperatureConfig;
+    private ConfigEntry<int> _requestTimeoutConfig;
 
     private CancellationTokenSource _lifetimeCts;
 
@@ -61,8 +67,33 @@ public class Plugin : BaseUnityPlugin
             _modelConfig = Config.Bind(
                 "LM Studio",
                 "Model",
-                "",
-                "Loaded model identifier from LM Studio. Leave empty to use its first loaded model."
+                "glm-edge-4b-chat",
+                "Loaded model identifier from LM Studio. Must match an ID returned by /v1/models."
+            );
+
+            _systemPromptConfig = Config.Bind(
+                "LM Studio",
+                "System Prompt",
+                LMStudioProvider.DefaultSystemPrompt,
+                "Instructions sent to the model for every translation request."
+            );
+
+            _temperatureConfig = Config.Bind(
+                "LM Studio",
+                "Temperature",
+                0.2f,
+                new ConfigDescription(
+                    "Sampling temperature for translation responses.",
+                    new AcceptableValueRange<float>(0f, 2f))
+            );
+
+            _requestTimeoutConfig = Config.Bind(
+                "LM Studio",
+                "Request Timeout Seconds",
+                120,
+                new ConfigDescription(
+                    "Maximum wait time for LM Studio requests, in seconds.",
+                    new AcceptableValueRange<int>(10, 600))
             );
 
             // 2. 创建数据库
@@ -79,7 +110,10 @@ public class Plugin : BaseUnityPlugin
             // 3. 创建翻译 Provider
             _provider = new LMStudioProvider(
                 baseUrl.Value,
-                _modelConfig.Value
+                _modelConfig.Value,
+                _systemPromptConfig.Value,
+                _temperatureConfig.Value,
+                _requestTimeoutConfig.Value
             );
 
             // 4. Create lifecycle token before asynchronous initialization.
@@ -132,11 +166,15 @@ public class Plugin : BaseUnityPlugin
             }
 
             _provider.SetModel(selectedModel);
+            string cacheModel = CreateCacheModelIdentity(
+                selectedModel,
+                _systemPromptConfig.Value,
+                _temperatureConfig.Value);
             TranslationManager = new TranslationManager(
                 _provider,
                 _database,
                 "LMStudio",
-                selectedModel,
+                cacheModel,
                 "en",
                 "zh-CN"
             );
@@ -155,6 +193,23 @@ public class Plugin : BaseUnityPlugin
                 $"Could not connect to LM Studio at {_provider.BaseUrl}. " +
                 "Start LM Studio, enable its local server, and check the BaseUrl setting. " +
                 $"Details: {ex.Message}");
+        }
+    }
+
+    private static string CreateCacheModelIdentity(
+        string model,
+        string systemPrompt,
+        float temperature)
+    {
+        using (SHA256 sha256 = SHA256.Create())
+        {
+            byte[] promptHash = sha256.ComputeHash(
+                Encoding.UTF8.GetBytes(systemPrompt));
+            string hash = Convert.ToBase64String(promptHash);
+            string normalizedTemperature = temperature.ToString(
+                "R",
+                CultureInfo.InvariantCulture);
+            return model + "|" + normalizedTemperature + "|" + hash;
         }
     }
 

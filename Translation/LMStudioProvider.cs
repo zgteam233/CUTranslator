@@ -11,22 +11,55 @@ namespace CUTranslator.Translation
 {
     public class LMStudioProvider : ITranslationProvider, IDisposable
     {
+        public const string DefaultSystemPrompt =
+            "Translate English game text into natural Simplified Chinese. " +
+            "Return only the translation. Preserve line breaks and punctuation. " +
+            "Any [[[CU_KEEP_0000]]] style marker is a literal token: copy it exactly, " +
+            "once, and in the same order. Do not explain or add content.";
+
         private readonly HttpClient _httpClient;
         private readonly string _baseUrl;
+        private readonly string _systemPrompt;
+        private readonly float _temperature;
         private readonly SemaphoreSlim _requestLock = new SemaphoreSlim(1, 1);
         private string _model;
 
-        public LMStudioProvider(string baseUrl, string model)
+        public LMStudioProvider(
+            string baseUrl,
+            string model,
+            string systemPrompt = DefaultSystemPrompt,
+            float temperature = 0.2f,
+            int requestTimeoutSeconds = 120)
         {
             if (string.IsNullOrWhiteSpace(baseUrl))
                 throw new ArgumentException("LM Studio base URL is required.", nameof(baseUrl));
 
+            if (string.IsNullOrWhiteSpace(systemPrompt))
+                throw new ArgumentException("LM Studio system prompt cannot be empty.", nameof(systemPrompt));
+
+            if (float.IsNaN(temperature) || float.IsInfinity(temperature) ||
+                temperature < 0f || temperature > 2f)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(temperature),
+                    "Temperature must be between 0 and 2.");
+            }
+
+            if (requestTimeoutSeconds < 10 || requestTimeoutSeconds > 600)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(requestTimeoutSeconds),
+                    "Request timeout must be between 10 and 600 seconds.");
+            }
+
             _baseUrl = baseUrl.TrimEnd('/');
             _model = model?.Trim();
+            _systemPrompt = systemPrompt.Trim();
+            _temperature = temperature;
 
             _httpClient = new HttpClient
             {
-                Timeout = TimeSpan.FromSeconds(120)
+                Timeout = TimeSpan.FromSeconds(requestTimeoutSeconds)
             };
         }
 
@@ -129,11 +162,7 @@ namespace CUTranslator.Translation
                     new JObject
                     {
                         ["role"] = "system",
-                        ["content"] =
-                            "Translate English game text into natural Simplified Chinese. " +
-                            "Return only the translation. Preserve line breaks and punctuation. " +
-                            "Any [[[CU_KEEP_0000]]] style marker is a literal token: copy it exactly, " +
-                            "once, and in the same order. Do not explain or add content."
+                        ["content"] = _systemPrompt
                     },
                     new JObject
                     {
@@ -141,7 +170,7 @@ namespace CUTranslator.Translation
                         ["content"] = text
                     }
                 },
-                ["temperature"] = 0.2,
+                ["temperature"] = _temperature,
                 ["stream"] = false
             };
 

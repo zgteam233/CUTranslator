@@ -17,15 +17,15 @@ This version is a runtime UI translator, not a batch mod-file editor. The reposi
 2. In LM Studio, start the local server and enable its OpenAI-compatible API. The default address is `http://127.0.0.1:1234/v1`.
 3. Configure the game path by copying `Directory.Build.props.example` to `Directory.Build.props` and updating `GameDir`.
 4. Build with `dotnet build`. The build and launch script deploy the plugin to the single canonical directory `Casualties Unknown/BepInEx/plugins/CUTranslator/`; avoid installing another copy under the mod display name.
-5. Launch the game. At startup, the plugin checks LM Studio and picks its first loaded model if no model is configured.
+5. Launch the game. At startup, the plugin checks LM Studio and uses the configured model.
 
-The generated configuration is `BepInEx/config/com.github.zgteam233.cutranslator.cfg`. Set `LM Studio / BaseUrl` and, optionally, `LM Studio / Model` there. The model value must match an ID returned by LM Studio's `/v1/models` endpoint. Restart the game after changing these settings.
+The generated configuration is `BepInEx/config/com.github.zgteam233.cutranslator.cfg`. The `[LM Studio]` section contains editable `BaseUrl`, `Model` (defaults to `glm-edge-4b-chat`), `System Prompt`, `Temperature` (0–2), and `Request Timeout Seconds` (10–600). The model value must match an ID returned by LM Studio's `/v1/models` endpoint. Edit the system prompt to change the instructions given to the model. Restart the game after changing these settings. Existing config files retain their current `Model` value; change it to `glm-edge-4b-chat` if you want to switch an existing installation. Model, prompt, or temperature changes use separate translation-cache entries so old translations are not reused under new instructions.
 
 ## Behavior and troubleshooting
 
 - Translation requests run off the Unity main thread; translated text is applied on the main thread only if the UI still contains the original text.
 - Markup and format tokens are replaced with temporary markers before translation, then restored only if LM Studio returns every marker exactly once and in order. If validation fails, the original UI text remains and a warning is logged.
-- If the connection fails, start LM Studio's local server, check `BaseUrl`, and restart the game. If no model is loaded, load one and restart. If a configured model is not listed, clear `Model` to select the first loaded model or set a valid model ID.
+- If the connection fails, start LM Studio's local server, check `BaseUrl`, and restart the game. If no model is loaded, load the configured model and restart. If a configured model is not listed, set `Model` to an ID shown by LM Studio's `/v1/models` endpoint.
 - The first display may briefly show the source text while the local model translates it. Cached text is reused on later displays.
 
 ## Build and tests
