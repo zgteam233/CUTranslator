@@ -9,9 +9,19 @@ namespace CUTranslator.Translation
 {
     public static class TranslationTextProcessor
     {
+        private const string ProtectedTokenPattern =
+            CommonUnitPatterns.MeasurementPattern +
+            @"|" + CommonUnitPatterns.ProtectedUnitTokenPattern +
+            @"|" + ClinicalLeadPatterns.NamedLeadPattern +
+            @"|\r\n|\r|\n|<[^<>]*>|\{[^{}]*\}|&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);|%(?:\d+\$)?[-+#0 ]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[diouxXeEfFgGaAcspn%]|\\[nrt]";
+
         private static readonly Regex ProtectedTokenRegex = new Regex(
-            @"\r\n|\r|\n|<[^<>]*>|\{[^{}]*\}|&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);|%(?:\d+\$)?[-+#0 ]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[diouxXeEfFgGaAcspn%]|\\[nrt]",
-            RegexOptions.Compiled);
+            ProtectedTokenPattern,
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private static readonly Regex ProtectedClinicalTextTokenRegex = new Regex(
+            ProtectedTokenPattern + "|" + ClinicalLeadPatterns.RomanLeadPattern,
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly Regex ProtectedMarkerRegex = new Regex(
             @"\[\[\[CU_KEEP_\d{4,}\]\]\]",
@@ -55,7 +65,11 @@ namespace CUTranslator.Translation
             int position = 0;
             int tokenIndex = 0;
 
-            foreach (Match match in ProtectedTokenRegex.Matches(body))
+            Regex tokenRegex = ClinicalLeadPatterns.HasLeadContext(body)
+                ? ProtectedClinicalTextTokenRegex
+                : ProtectedTokenRegex;
+
+            foreach (Match match in tokenRegex.Matches(body))
             {
                 protectedText.Append(body, position, match.Index - position);
                 string marker = "[[[CU_KEEP_" + tokenIndex.ToString("D4") + "]]]";

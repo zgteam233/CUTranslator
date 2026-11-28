@@ -16,6 +16,9 @@ namespace CUTranslator.Translation
         private static readonly Dictionary<int, PendingTranslation> PendingText =
             new Dictionary<int, PendingTranslation>();
 
+        private static readonly Dictionary<int, WeakReference<TMP_Text>> DeferredText =
+            new Dictionary<int, WeakReference<TMP_Text>>();
+
         private static ConditionalWeakTable<TMP_Text, AppliedTranslation> AppliedTranslations =
             new ConditionalWeakTable<TMP_Text, AppliedTranslation>();
 
@@ -24,12 +27,21 @@ namespace CUTranslator.Translation
 
         public static void Observe(TMP_Text component)
         {
+            Observe(component, false);
+        }
+
+        private static void Observe(TMP_Text component, bool originAlreadyChecked)
+        {
             if (component == null)
                 return;
 
+            int instanceId = component.GetInstanceID();
             string sourceText = component.text;
             if (!LanguageDetector.IsEnglishText(sourceText))
+            {
+                DeferredText.Remove(instanceId);
                 return;
+            }
 
             if (AppliedTranslations.TryGetValue(
                 component,
@@ -44,14 +56,20 @@ namespace CUTranslator.Translation
                 AppliedTranslations.Remove(component);
             }
 
-            if (TranslationOriginDetector.IsVanillaGameText())
+            if (!originAlreadyChecked && TranslationOriginDetector.IsVanillaGameText())
+            {
+                DeferredText.Remove(instanceId);
                 return;
+            }
 
             TranslationManager manager = Plugin.TranslationManager;
             if (manager == null)
+            {
+                DeferredText[instanceId] = new WeakReference<TMP_Text>(component);
                 return;
+            }
 
-            int instanceId = component.GetInstanceID();
+            DeferredText.Remove(instanceId);
             if (PendingText.TryGetValue(instanceId, out PendingTranslation pending))
             {
                 if (pending.SourceText == sourceText)
@@ -73,8 +91,25 @@ namespace CUTranslator.Translation
 
         public static void PumpMainThreadQueue()
         {
+            ProcessDeferredTexts();
+
             for (int i = 0; i < 64 && MainThreadActions.TryDequeue(out Action action); i++)
                 action();
+        }
+
+        private static void ProcessDeferredTexts()
+        {
+            if (Plugin.TranslationManager == null || DeferredText.Count == 0)
+                return;
+
+            var deferred = new List<WeakReference<TMP_Text>>(DeferredText.Values);
+            DeferredText.Clear();
+
+            foreach (WeakReference<TMP_Text> reference in deferred)
+            {
+                if (reference.TryGetTarget(out TMP_Text component) && component != null)
+                    Observe(component, true);
+            }
         }
 
         public static void ClearPending()
@@ -86,6 +121,7 @@ namespace CUTranslator.Translation
             }
 
             PendingText.Clear();
+            DeferredText.Clear();
             AppliedTranslations = new ConditionalWeakTable<TMP_Text, AppliedTranslation>();
             while (MainThreadActions.TryDequeue(out _))
             {

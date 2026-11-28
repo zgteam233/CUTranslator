@@ -33,6 +33,30 @@ namespace CUTranslator.Translation.Tests
         [InlineData("<color=yellow>FPS: 60</color>")]
         [InlineData("136m")]
         [InlineData("136 m")]
+        [InlineData("120 mmHg")]
+        [InlineData("9.8 m/s^2")]
+        [InlineData("3 L/min")]
+        [InlineData("5 kg")]
+        [InlineData("20 °C")]
+        [InlineData("70 mph")]
+        [InlineData("3.5 kWh")]
+        [InlineData("5 km/h")]
+        [InlineData("5 m/s")]
+        [InlineData("30 cm H2O")]
+        [InlineData("50 MB")]
+        [InlineData("5 mmol/L")]
+        [InlineData("5 mEq/L")]
+        [InlineData("500 IU/mL")]
+        [InlineData("mmHg")]
+        [InlineData("kg")]
+        [InlineData("I")]
+        [InlineData("II")]
+        [InlineData("III")]
+        [InlineData("aVL")]
+        [InlineData("aVR")]
+        [InlineData("avF")]
+        [InlineData("I II III aVL aVR avF")]
+        [InlineData("V1, V2, V3")]
         [InlineData("简体中文")]
         [InlineData("Press 开始")]
         public async Task TranslateAsync_DoesNotSendNonEnglishContent(string source)
@@ -44,6 +68,55 @@ namespace CUTranslator.Translation.Tests
 
             Assert.Equal(source, result);
             Assert.Equal(0, provider.CallCount);
+        }
+
+        [Fact]
+        public async Task TranslateAsync_PreservesMeasurementsInsideEnglishText()
+        {
+            var provider = new FakeProvider(text =>
+                text.Replace("The room is", "房间有").Replace("tall", "高"));
+            const string source = "The room is 5m tall.";
+
+            string result = await TranslationTextProcessor.TranslateAsync(
+                source, provider, CancellationToken.None);
+
+            Assert.Equal("房间有 5m 高.", result);
+            Assert.DoesNotContain("5m", provider.LastInput);
+        }
+
+        [Fact]
+        public async Task TranslateAsync_PreservesUnitAbbreviationsInsideText()
+        {
+            var provider = new FakeProvider(text =>
+                text.Replace("Pressure: ", "压力："));
+            const string source = "Pressure: 120 mmHg";
+
+            string result = await TranslationTextProcessor.TranslateAsync(
+                source, provider, CancellationToken.None);
+
+            Assert.Equal("压力：120 mmHg", result);
+            Assert.DoesNotContain("mmHg", provider.LastInput);
+        }
+
+        [Fact]
+        public async Task TranslateAsync_PreservesEcgLeadLabelsInsideEnglishText()
+        {
+            var provider = new FakeProvider(text =>
+                text.Replace("show ST changes", "显示 ST 改变"));
+            const string source = "ECG leads I, II, III, aVL, aVR, avF show ST changes";
+
+            string result = await TranslationTextProcessor.TranslateAsync(
+                source, provider, CancellationToken.None);
+
+            Assert.Equal(
+                "ECG leads I, II, III, aVL, aVR, avF 显示 ST 改变",
+                result);
+            Assert.DoesNotContain(" I,", provider.LastInput);
+            Assert.DoesNotContain(" II,", provider.LastInput);
+            Assert.DoesNotContain(" III,", provider.LastInput);
+            Assert.DoesNotContain("aVL", provider.LastInput);
+            Assert.DoesNotContain("aVR", provider.LastInput);
+            Assert.DoesNotContain("avF", provider.LastInput);
         }
 
         [Theory]

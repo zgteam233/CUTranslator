@@ -28,10 +28,6 @@ namespace CUTranslator.Translation
             new Regex(@"^\s*(?:fps\s*[:=]?\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*fps)\s*$",
                 RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        private static readonly Regex NumericUnitAbbreviationRegex =
-            new Regex(@"^\s*\d+(?:[.,]\d+)?\s*m\s*$",
-                RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
         /// <summary>
         /// Returns true only when the translatable content contains English letters
         /// and no letters from other writing systems.
@@ -42,8 +38,14 @@ namespace CUTranslator.Translation
                 return false;
 
             string content = RichTextRegex.Replace(text, " ");
-            if (FramesPerSecondRegex.IsMatch(content) ||
-                NumericUnitAbbreviationRegex.IsMatch(content))
+            if (ClinicalLeadPatterns.IsStandaloneLeadText(content))
+                return false;
+
+            if (FramesPerSecondRegex.IsMatch(content))
+                return false;
+
+            content = CommonUnitPatterns.RemoveMeasurements(content);
+            if (CommonUnitPatterns.IsStandaloneUnit(content))
                 return false;
 
             content = PlaceholderRegex.Replace(content, " ");
