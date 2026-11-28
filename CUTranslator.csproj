@@ -3,7 +3,6 @@
         <TargetFramework>net48</TargetFramework>
         <Product>CUTranslator</Product>
         <Version>1.0.0</Version>
-        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <LangVersion>latest</LangVersion>
         <RestoreAdditionalProjectSources>
             https://api.nuget.org/v3/index.json;
@@ -22,13 +21,11 @@
         <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*" />
         <PackageReference Include="Lib.Harmony" Version="2.4.2" />
         <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
+        <PackageReference Include="System.Runtime.InteropServices.RuntimeInformation" Version="4.3.0" GeneratePathProperty="true" />
     </ItemGroup>
 
-    <!-- CUCoreLib (CCL) -->
     <ItemGroup>
-        <Reference Include="CUCoreLib">
-            <HintPath>$(CUCoreLibDll)</HintPath>
-        </Reference>
+        <Compile Remove="Tests\**\*.cs" />
     </ItemGroup>
 
     <ItemGroup>
@@ -39,9 +36,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Reference Include="Assembly-CSharp">
-            <HintPath>$(ManagedDir)/Assembly-CSharp.dll</HintPath>
-        </Reference>
         <Reference Include="Newtonsoft.Json">
             <HintPath>$(ManagedDir)/Newtonsoft.Json.dll</HintPath>
             <Private>false</Private>
@@ -53,41 +47,8 @@
         <Reference Include="UnityEngine.CoreModule">
             <HintPath>$(ManagedDir)/UnityEngine.CoreModule.dll</HintPath>
         </Reference>
-        <Reference Include="UnityEngine.GridModule">
-            <HintPath>$(ManagedDir)/UnityEngine.GridModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.InputModule">
-            <HintPath>$(ManagedDir)/UnityEngine.InputModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.InputLegacyModule">
-            <HintPath>$(ManagedDir)/UnityEngine.InputLegacyModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.UnityWebRequestModule">
-            <HintPath>$(ManagedDir)/UnityEngine.UnityWebRequestModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.PhysicsModule">
-            <HintPath>$(ManagedDir)/UnityEngine.PhysicsModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.TilemapModule">
-            <HintPath>$(ManagedDir)/UnityEngine.TilemapModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.UIModule">
-            <HintPath>$(ManagedDir)/UnityEngine.UIModule.dll</HintPath>
-        </Reference>
         <Reference Include="UnityEngine.UI">
             <HintPath>$(ManagedDir)/UnityEngine.UI.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.IMGUIModule">
-            <HintPath>$(ManagedDir)/UnityEngine.IMGUIModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.TextRenderingModule">
-            <HintPath>$(ManagedDir)/UnityEngine.TextRenderingModule.dll</HintPath>
-        </Reference>
-        <Reference Include="Unity.RenderPipelines.Core.Runtime">
-            <HintPath>$(ManagedDir)/Unity.RenderPipelines.Core.Runtime.dll</HintPath>
-        </Reference>
-        <Reference Include="Unity.RenderPipelines.Universal.Runtime">
-            <HintPath>$(ManagedDir)/Unity.RenderPipelines.Universal.Runtime.dll</HintPath>
         </Reference>
         <Reference Include="Unity.TextMeshPro">
             <HintPath>$(ManagedDir)/Unity.TextMeshPro.dll</HintPath>
@@ -103,8 +64,6 @@
             $(AssemblyName).dll;
             System.Data.SQLite.dll;
         </RequiredFilesToCopy>
-        <RequiredFoldersToCopy>
-        </RequiredFoldersToCopy>
     </PropertyGroup>
     
     <Target Name="CopyOutputDllsToPluginsFolder" AfterTargets="AfterBuild" Condition="'$(RequiredFilesToCopy)'!=''">

@@ -49,22 +49,8 @@ namespace CUTranslator.Translation
 
             cancellationToken.ThrowIfCancellationRequested();
             
-            // 检测文本是否已经是目标语言。
-            LanguageDetectionResult detectionResult =
-                LanguageDetector.Detect(sourceText);
-
-            switch (detectionResult)
-            {
-                case LanguageDetectionResult.TargetLanguage:
-                    return sourceText;
-
-                case LanguageDetectionResult.Unknown:
-                    return sourceText;
-
-                case LanguageDetectionResult.ForeignLanguage:
-                    // 继续执行缓存查询和翻译。
-                    break;
-            }
+            if (!LanguageDetector.IsEnglishText(sourceText))
+                return sourceText;
             
             // 1. 查询缓存
             var cachedTranslation = _database.TryGetTranslation(
@@ -78,8 +64,9 @@ namespace CUTranslator.Translation
                 return cachedTranslation;
 
             // 2. 请求模型翻译
-            var translatedText = await _provider.TranslateAsync(
+            var translatedText = await TranslationTextProcessor.TranslateAsync(
                 sourceText,
+                _provider,
                 cancellationToken).ConfigureAwait(false);
 
             cancellationToken.ThrowIfCancellationRequested();
