@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Include="..\Translation\ITranslationProvider.cs" Link="ITranslationProvider.cs" />
     <Compile Include="..\Translation\LanguageDetector.cs" Link="LanguageDetector.cs" />
+    <Compile Include="..\Translation\TranslationOriginDetector.cs" Link="TranslationOriginDetector.cs" />
     <Compile Include="..\Translation\TranslationTextProcessor.cs" Link="TranslationTextProcessor.cs" />
   </ItemGroup>
 </Project>

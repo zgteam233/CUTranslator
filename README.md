@@ -5,7 +5,7 @@ CU Translator is a BepInEx 5 plugin for **Casualties Unknown**. It translates En
 ## What it supports
 
 - Text assigned to Unity `TMP_Text` components while the game is running, including text added by enabled mods.
-- Latin-script text intended to be English; existing Chinese, non-Latin letters, FPS counters, rich-text tags, placeholders, HTML entities, printf-style format tokens, and line breaks are not sent as translatable content. Text is translated only after it stays unchanged briefly, avoiding requests for rapidly changing UI. The plugin does not run a language-identification model, so other ASCII-only languages can also be sent for translation.
+- Latin-script text intended to be English; existing Chinese, non-Latin letters, FPS counters, standalone numeric `m` units, rich-text tags, placeholders, HTML entities, printf-style format tokens, and line breaks are not sent as translatable content. English text assigned by the game's `Assembly-CSharp` code is also skipped; this source check uses the runtime call stack and cannot distinguish a mod that writes through a vanilla game method. Text is translated only after it stays unchanged briefly, avoiding requests for rapidly changing UI. The plugin does not run a language-identification model, so other ASCII-only languages can also be sent for translation.
 - Translation caching in `BepInEx/plugins/CUTranslator/Data/translations.db`.
 - The OpenAI-compatible LM Studio API: `GET /v1/models` and `POST /v1/chat/completions`.
 

@@ -44,6 +44,9 @@ namespace CUTranslator.Translation
                 AppliedTranslations.Remove(component);
             }
 
+            if (TranslationOriginDetector.IsVanillaGameText())
+                return;
+
             TranslationManager manager = Plugin.TranslationManager;
             if (manager == null)
                 return;

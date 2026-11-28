@@ -31,6 +31,10 @@ namespace CUTranslator.Translation.Tests
         [InlineData("FPS: 60")]
         [InlineData("60.5 FPS")]
         [InlineData("<color=yellow>FPS: 60</color>")]
+        [InlineData("136m")]
+        [InlineData("136 m")]
+        [InlineData("简体中文")]
+        [InlineData("Press 开始")]
         public async Task TranslateAsync_DoesNotSendNonEnglishContent(string source)
         {
             var provider = new FakeProvider(text => text);
@@ -40,6 +44,20 @@ namespace CUTranslator.Translation.Tests
 
             Assert.Equal(source, result);
             Assert.Equal(0, provider.CallCount);
+        }
+
+        [Theory]
+        [InlineData("Assembly-CSharp", true)]
+        [InlineData("Assembly-CSharp-firstpass", true)]
+        [InlineData("Assembly-CSharp-Mod", false)]
+        [InlineData("ExampleMod", false)]
+        public void IsVanillaGameAssembly_ClassifiesExpectedAssemblies(
+            string assemblyName,
+            bool expected)
+        {
+            Assert.Equal(
+                expected,
+                TranslationOriginDetector.IsVanillaGameAssembly(assemblyName));
         }
 
         [Fact]
