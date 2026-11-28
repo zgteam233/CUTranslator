@@ -8,7 +8,7 @@ using Newtonsoft.Json.Linq;
 
 namespace CUTranslator.Translation
 {
-    public class LMStudioProvider : ITranslationProvider
+    public class LMStudioProvider : ITranslationProvider, IDisposable
     {
         private readonly HttpClient _httpClient;
         private readonly string _baseUrl;
@@ -158,6 +158,10 @@ namespace CUTranslator.Translation
 
                 return translation;
             }
+        }
+        public void Dispose()
+        {
+            _httpClient.Dispose();
         }
     }
 }
