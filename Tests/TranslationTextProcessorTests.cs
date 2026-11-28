@@ -1,0 +1,95 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using CUTranslator.Translation;
+using Xunit;
+
+namespace CUTranslator.Translation.Tests
+{
+    public class TranslationTextProcessorTests
+    {
+        [Fact]
+        public async Task TranslateAsync_PreservesMarkupPlaceholdersAndWhitespace()
+        {
+            var provider = new FakeProvider(text =>
+                text.Replace("Press", "按下").Replace("Continue", "继续"));
+            const string source = "  <color=#ff0000>Press {0}</color>\nContinue  ";
+
+            string result = await TranslationTextProcessor.TranslateAsync(
+                source, provider, CancellationToken.None);
+
+            Assert.Equal("  <color=#ff0000>按下 {0}</color>\n继续  ", result);
+            Assert.Equal(1, provider.CallCount);
+            Assert.Contains("[[[CU_KEEP_0000]]]", provider.LastInput);
+        }
+
+        [Theory]
+        [InlineData("已经翻译")]
+        [InlineData("日本語")]
+        [InlineData("Café")]
+        [InlineData("{0} %s &amp; <b></b>")]
+        public async Task TranslateAsync_DoesNotSendNonEnglishContent(string source)
+        {
+            var provider = new FakeProvider(text => text);
+
+            string result = await TranslationTextProcessor.TranslateAsync(
+                source, provider, CancellationToken.None);
+
+            Assert.Equal(source, result);
+            Assert.Equal(0, provider.CallCount);
+        }
+
+        [Fact]
+        public async Task TranslateAsync_RejectsMissingProtectedMarker()
+        {
+            var provider = new FakeProvider(text =>
+                text.Replace("[[[CU_KEEP_0000]]]", "[lost]"));
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => TranslationTextProcessor.TranslateAsync(
+                    "Press {0}", provider, CancellationToken.None));
+
+            Assert.Contains("protected formatting token", error.Message);
+        }
+
+        [Fact]
+        public async Task TranslateAsync_RejectsReorderedProtectedMarkers()
+        {
+            var provider = new FakeProvider(text =>
+                text.Replace("[[[CU_KEEP_0000]]]", "[[[FIRST]]]")
+                    .Replace("[[[CU_KEEP_0001]]]", "[[[CU_KEEP_0000]]]")
+                    .Replace("[[[FIRST]]]", "[[[CU_KEEP_0001]]]"));
+
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => TranslationTextProcessor.TranslateAsync(
+                    "<b>Press</b> {0}", provider, CancellationToken.None));
+        }
+
+        private sealed class FakeProvider : ITranslationProvider
+        {
+            private readonly Func<string, string> _translate;
+
+            public FakeProvider(Func<string, string> translate)
+            {
+                _translate = translate;
+            }
+
+            public int CallCount { get; private set; }
+            public string LastInput { get; private set; }
+
+            public Task<string> TranslateAsync(
+                string text,
+                CancellationToken cancellationToken)
+            {
+                CallCount++;
+                LastInput = text;
+                return Task.FromResult(_translate(text));
+            }
+
+            public Task<bool> IsAvailableAsync(CancellationToken cancellationToken)
+            {
+                return Task.FromResult(true);
+            }
+        }
+    }
+}

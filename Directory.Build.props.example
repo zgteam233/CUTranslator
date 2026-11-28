@@ -3,6 +3,5 @@
     <PropertyGroup>
         <GameDir>C:\Program Files (x86)\Steam\steamapps\common\Casualties Unknown</GameDir>
         <ManagedDir>$(GameDir)/CasualtiesUnknown_Data/Managed</ManagedDir>
-        <CUCoreLibDll>$(GameDir)/BepInEx/plugins/CUCoreLib.dll</CUCoreLibDll>
     </PropertyGroup>
 </Project>

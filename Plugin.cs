@@ -8,6 +8,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using CUTranslator.Translation;
 using System.Reflection;
+using System.Linq;
 
 namespace CUTranslator;
 
@@ -24,8 +25,11 @@ public class Plugin : BaseUnityPlugin
 
     private LMStudioProvider _provider;
     private TranslationDatabase _database;
+    private ConfigEntry<string> _modelConfig;
 
     private CancellationTokenSource _lifetimeCts;
+
+    internal static CancellationToken LifetimeToken { get; private set; }
 
     /// <summary>
     /// 全局翻译管理器。
@@ -54,11 +58,11 @@ public class Plugin : BaseUnityPlugin
                 "LM Studio API address."
             );
 
-            ConfigEntry<string> model = Config.Bind(
+            _modelConfig = Config.Bind(
                 "LM Studio",
                 "Model",
-                "qwen3.5-4b",
-                "LM Studio model identifier."
+                "",
+                "Loaded model identifier from LM Studio. Leave empty to use its first loaded model."
             );
 
             // 2. 创建数据库
@@ -70,46 +74,25 @@ public class Plugin : BaseUnityPlugin
             );
 
             _database = new TranslationDatabase(databasePath);
-            _database.Initialize();
-            Logger.LogInfo("SQLite database initialized successfully.");
-
-            Logger.LogInfo(
-                $"Translation database initialized: {databasePath}"
-            );
+            Logger.LogInfo($"Translation cache path: {databasePath}");
 
             // 3. 创建翻译 Provider
             _provider = new LMStudioProvider(
                 baseUrl.Value,
-                model.Value
+                _modelConfig.Value
             );
 
-            // 4. 创建统一翻译管理器
-            TranslationManager = new TranslationManager(
-                _provider,
-                _database,
-                "LMStudio",
-                model.Value,
-                "en",
-                "zh-CN"
-            );
-
-            // 5. 创建生命周期令牌
+            // 4. Create lifecycle token before asynchronous initialization.
             _lifetimeCts = new CancellationTokenSource();
+            LifetimeToken = _lifetimeCts.Token;
 
-            // 6. 安装 Harmony 补丁
+            // 5. Install the runtime text hook.
             _harmony.PatchAll();
 
             Logger.LogInfo("Harmony patches applied.");
-            Logger.LogInfo("CU Translator loaded!");
+            Logger.LogInfo("CU Translator loaded. Checking LM Studio...");
+            _ = InitializeTranslationAsync(_lifetimeCts.Token);
 
-            // 7. 异步测试翻译和缓存
-            _ = TestTranslationAsync(_lifetimeCts.Token);
-
-            // 8. 输出 Newtonsoft.Json 信息
-            var assembly = typeof(Newtonsoft.Json.Linq.JToken).Assembly;
-
-            Logger.LogInfo($"Newtonsoft: {assembly.FullName}");
-            Logger.LogInfo($"Location: {assembly.Location}");
         }
         catch (Exception ex)
         {
@@ -119,66 +102,65 @@ public class Plugin : BaseUnityPlugin
         }
     }
 
-    /// <summary>
-    /// 测试统一翻译入口。
-    /// 第一次请求模型，第二次应命中 SQLite。
-    /// </summary>
-    private async Task TestTranslationAsync(
+    private async Task InitializeTranslationAsync(
         CancellationToken cancellationToken)
     {
         try
         {
-            Logger.LogInfo("Connecting to LM Studio...");
-
-            bool available = await TranslationManager.IsAvailableAsync(
-                cancellationToken
-            );
-
-            if (!available)
+            var models = await _provider.GetModelsAsync(cancellationToken);
+            if (models.Count == 0)
             {
-                Logger.LogWarning("LM Studio is unavailable!");
+                Logger.LogWarning(
+                    $"LM Studio is reachable at {_provider.BaseUrl}, but no models are loaded. " +
+                    "Load a model in LM Studio and restart the game.");
                 return;
             }
 
-            Logger.LogInfo("LM Studio connection successful.");
+            string selectedModel = _modelConfig.Value;
+            if (string.IsNullOrWhiteSpace(selectedModel))
+            {
+                selectedModel = models[0];
+                _modelConfig.Value = selectedModel;
+            }
+            else if (!models.Contains(selectedModel))
+            {
+                Logger.LogWarning(
+                    $"Configured LM Studio model '{selectedModel}' is not loaded. " +
+                    $"Available models: {string.Join(", ", models)}. " +
+                    "Load the configured model or clear the Model setting and restart.");
+                return;
+            }
 
-            string original =
-                "You are injured!\n" +
-                "Press {0} to continue.\n" +
-                "<color=#FF0000>Critical damage!</color>\n" +
-                "Health: {current}/{max}";
-
-            Logger.LogInfo("Translation test started.");
-
-            // 第一次：正常翻译并写入缓存
-            string translated = await TranslationManager.TranslateAsync(
-                original,
-                cancellationToken
+            _provider.SetModel(selectedModel);
+            TranslationManager = new TranslationManager(
+                _provider,
+                _database,
+                "LMStudio",
+                selectedModel,
+                "en",
+                "zh-CN"
             );
-            
-            Logger.LogInfo("First translation completed.");
-
-            Logger.LogInfo("Testing translation cache...");
-
-            // 第二次：验证 SQLite 缓存
-            string cached = await TranslationManager.TranslateAsync(
-                original,
-                cancellationToken
-            );
-
-            Logger.LogInfo($"Cached translation:\n{cached}");
-
-            Logger.LogInfo("Translation test completed.");
+            Logger.LogInfo(
+                $"Connected to LM Studio at {_provider.BaseUrl}; using model '{selectedModel}'. " +
+                "English Unity UI text will be translated to Simplified Chinese.");
         }
         catch (OperationCanceledException)
             when (cancellationToken.IsCancellationRequested)
         {
-            Logger.LogInfo("Translation test cancelled.");
+            Logger.LogInfo("LM Studio connection check cancelled.");
         }
         catch (Exception ex)
         {
-            Logger.LogError($"Translation error: {ex}");
+            Logger.LogError(
+                $"Could not connect to LM Studio at {_provider.BaseUrl}. " +
+                "Start LM Studio, enable its local server, and check the BaseUrl setting. " +
+                $"Details: {ex.Message}");
         }
+    }
+
+    private void Update()
+    {
+        RuntimeTextTranslator.PumpMainThreadQueue();
     }
 
     private void OnDestroy()
@@ -192,6 +174,7 @@ public class Plugin : BaseUnityPlugin
             _lifetimeCts.Dispose();
             _lifetimeCts = null;
         }
+        LifetimeToken = CancellationToken.None;
 
         // 2. 卸载 Harmony 补丁
         _harmony.UnpatchSelf();
@@ -201,6 +184,7 @@ public class Plugin : BaseUnityPlugin
         _provider = null;
 
         TranslationManager = null;
+        RuntimeTextTranslator.ClearPending();
 
         Logger.LogInfo("CU Translator unloaded.");
         AppDomain.CurrentDomain.AssemblyResolve -= ResolveAssembly;

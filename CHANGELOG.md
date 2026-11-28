@@ -8,9 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Initial release
+- Runtime translation of Unity TextMeshPro UI text through LM Studio's OpenAI-compatible chat completions API.
+- LM Studio model discovery, automatic selection of the first loaded model, and validation of protected text-format tokens.
+- Focused tests for English filtering and preserving formatting, placeholders, and whitespace.
 
 ### Changed
+- Replaced the startup sample translation with a real connection/model check.
+- Updated project documentation to describe the BepInEx runtime plugin and its supported scope.
 
 ### Fixed
 
