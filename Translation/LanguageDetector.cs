@@ -24,6 +24,10 @@ namespace CUTranslator.Translation
             new Regex(@"%(?:\d+\$)?[-+#0 ]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[diouxXeEfFgGaAcspn%]|\\[nrt]",
                 RegexOptions.Compiled);
 
+        private static readonly Regex FramesPerSecondRegex =
+            new Regex(@"^\s*(?:fps\s*[:=]?\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*fps)\s*$",
+                RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
         /// <summary>
         /// Returns true only when the translatable content contains English letters
         /// and no letters from other writing systems.
@@ -34,6 +38,9 @@ namespace CUTranslator.Translation
                 return false;
 
             string content = RichTextRegex.Replace(text, " ");
+            if (FramesPerSecondRegex.IsMatch(content))
+                return false;
+
             content = PlaceholderRegex.Replace(content, " ");
             content = HtmlEntityRegex.Replace(content, " ");
             content = FormatTokenRegex.Replace(content, " ");

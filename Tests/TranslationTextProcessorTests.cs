@@ -28,6 +28,9 @@ namespace CUTranslator.Translation.Tests
         [InlineData("日本語")]
         [InlineData("Café")]
         [InlineData("{0} %s &amp; <b></b>")]
+        [InlineData("FPS: 60")]
+        [InlineData("60.5 FPS")]
+        [InlineData("<color=yellow>FPS: 60</color>")]
         public async Task TranslateAsync_DoesNotSendNonEnglishContent(string source)
         {
             var provider = new FakeProvider(text => text);

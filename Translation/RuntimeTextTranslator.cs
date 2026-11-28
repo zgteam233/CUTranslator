@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using TMPro;
@@ -11,32 +13,57 @@ namespace CUTranslator.Translation
         private static readonly ConcurrentQueue<Action> MainThreadActions =
             new ConcurrentQueue<Action>();
 
-        private static readonly ConcurrentDictionary<int, byte> PendingText =
-            new ConcurrentDictionary<int, byte>();
+        private static readonly Dictionary<int, PendingTranslation> PendingText =
+            new Dictionary<int, PendingTranslation>();
+
+        private static ConditionalWeakTable<TMP_Text, AppliedTranslation> AppliedTranslations =
+            new ConditionalWeakTable<TMP_Text, AppliedTranslation>();
 
         private static int _failureLogged;
+        private static int _translationAppliedLogged;
 
         public static void Observe(TMP_Text component)
         {
             if (component == null)
                 return;
 
-            TranslationManager manager = Plugin.TranslationManager;
-            if (manager == null)
-                return;
-
             string sourceText = component.text;
             if (!LanguageDetector.IsEnglishText(sourceText))
                 return;
 
-            int instanceId = component.GetInstanceID();
-            if (!PendingText.TryAdd(instanceId, 0))
+            if (AppliedTranslations.TryGetValue(
+                component,
+                out AppliedTranslation appliedTranslation))
+            {
+                if (appliedTranslation.SourceText == sourceText)
+                {
+                    component.text = appliedTranslation.TranslatedText;
+                    return;
+                }
+
+                AppliedTranslations.Remove(component);
+            }
+
+            TranslationManager manager = Plugin.TranslationManager;
+            if (manager == null)
                 return;
 
-            _ = TranslateAsync(
+            int instanceId = component.GetInstanceID();
+            if (PendingText.TryGetValue(instanceId, out PendingTranslation pending))
+            {
+                if (pending.SourceText == sourceText)
+                    return;
+
+                pending.Cancel();
+            }
+
+            var request = new PendingTranslation(sourceText);
+            PendingText[instanceId] = request;
+
+            _ = TranslateAfterTextSettlesAsync(
                 component,
                 instanceId,
-                sourceText,
+                request,
                 manager,
                 Plugin.LifetimeToken);
         }
@@ -49,54 +76,146 @@ namespace CUTranslator.Translation
 
         public static void ClearPending()
         {
+            foreach (PendingTranslation pending in PendingText.Values)
+            {
+                pending.Cancel();
+                pending.Dispose();
+            }
+
             PendingText.Clear();
+            AppliedTranslations = new ConditionalWeakTable<TMP_Text, AppliedTranslation>();
             while (MainThreadActions.TryDequeue(out _))
             {
             }
         }
 
-        private static async Task TranslateAsync(
+        private static async Task TranslateAfterTextSettlesAsync(
             TMP_Text component,
             int instanceId,
-            string sourceText,
+            PendingTranslation request,
             TranslationManager manager,
-            CancellationToken cancellationToken)
+            CancellationToken lifetimeToken)
         {
-            try
+            using (var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                lifetimeToken,
+                request.Token))
             {
-                string translatedText = await manager.TranslateAsync(
-                    sourceText,
-                    cancellationToken).ConfigureAwait(false);
-
-                MainThreadActions.Enqueue(() =>
+                try
                 {
-                    PendingText.TryRemove(instanceId, out _);
-                    Interlocked.Exchange(ref _failureLogged, 0);
+                    await Task.Delay(
+                        TimeSpan.FromMilliseconds(500),
+                        linkedCancellation.Token).ConfigureAwait(false);
 
-                    if (component != null && component.text == sourceText &&
-                        translatedText != sourceText)
+                    string translatedText = await manager.TranslateAsync(
+                        request.SourceText,
+                        linkedCancellation.Token).ConfigureAwait(false);
+
+                    MainThreadActions.Enqueue(() =>
                     {
-                        component.text = translatedText;
-                    }
-                });
-            }
-            catch (OperationCanceledException)
-                when (cancellationToken.IsCancellationRequested)
-            {
-                PendingText.TryRemove(instanceId, out _);
-            }
-            catch (Exception ex)
-            {
-                MainThreadActions.Enqueue(() =>
+                        if (!IsCurrentRequest(instanceId, request))
+                            return;
+
+                        PendingText.Remove(instanceId);
+                        Interlocked.Exchange(ref _failureLogged, 0);
+
+                        if (component != null &&
+                            component.text == request.SourceText &&
+                            translatedText != request.SourceText)
+                        {
+                            AppliedTranslations.Remove(component);
+                            AppliedTranslations.Add(
+                                component,
+                                new AppliedTranslation(
+                                    request.SourceText,
+                                    translatedText));
+                            component.text = translatedText;
+                            if (Interlocked.Exchange(ref _translationAppliedLogged, 1) == 0)
+                            {
+                                Plugin.Logger.LogInfo(
+                                    "Applied an LM Studio translation to in-game TextMeshPro text.");
+                            }
+                        }
+                    });
+                }
+                catch (OperationCanceledException)
+                    when (linkedCancellation.IsCancellationRequested)
                 {
-                    PendingText.TryRemove(instanceId, out _);
-                    if (Interlocked.Exchange(ref _failureLogged, 1) == 0)
+                }
+                catch (Exception ex)
+                {
+                    MainThreadActions.Enqueue(() =>
                     {
-                        Plugin.Logger.LogWarning(
-                            $"Text translation failed; the original text was kept. Details: {ex.Message}");
-                    }
-                });
+                        if (!IsCurrentRequest(instanceId, request))
+                            return;
+
+                        PendingText.Remove(instanceId);
+                        if (Interlocked.Exchange(ref _failureLogged, 1) == 0)
+                        {
+                            Plugin.Logger.LogWarning(
+                                $"Text translation failed; the original text was kept. Details: {ex.Message}");
+                        }
+                    });
+                }
+                finally
+                {
+                    request.Dispose();
+                }
             }
+        }
+
+        private static bool IsCurrentRequest(int instanceId, PendingTranslation request)
+        {
+            return PendingText.TryGetValue(instanceId, out PendingTranslation current) &&
+                ReferenceEquals(current, request);
+        }
+
+        private sealed class PendingTranslation
+        {
+            private readonly object _sync = new object();
+            private readonly CancellationTokenSource _cancellation =
+                new CancellationTokenSource();
+            private bool _disposed;
+
+            public PendingTranslation(string sourceText)
+            {
+                SourceText = sourceText;
+            }
+
+            public string SourceText { get; }
+            public CancellationToken Token => _cancellation.Token;
+
+            public void Cancel()
+            {
+                lock (_sync)
+                {
+                    if (!_disposed)
+                        _cancellation.Cancel();
+                }
+            }
+
+            public void Dispose()
+            {
+                lock (_sync)
+                {
+                    if (_disposed)
+                        return;
+
+                    _cancellation.Dispose();
+                    _disposed = true;
+                }
+            }
+        }
+
+        private sealed class AppliedTranslation
+        {
+            public AppliedTranslation(string sourceText, string translatedText)
+            {
+                SourceText = sourceText;
+                TranslatedText = translatedText;
+            }
+
+            public string SourceText { get; }
+            public string TranslatedText { get; }
         }
     }
 }
